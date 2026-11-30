@@ -1,0 +1,1158 @@
+SE 3150 FINAL EXAM — TESTING REFERENCE
+Prepared from the existing 3150 folder and the exam parameters provided.
+
+TABLE OF CONTENTS — CTRL+F ANY HEADING OR KEYWORD
+-------------------------------------------------
+Use the section number to browse, or search for the quoted Ctrl+F term.
+
+Exam rules and submission
+  "IMPORTANT EXAM RULES" — GO, LLM restriction, pass-off, push, Actions output
+  "8. FINAL CHECKLIST" — final pre-submit checklist
+
+Getting started
+  "1. QUICK WORKFLOW" — order of work during the exam
+  "9. HOW TO TURN CODE INTO TESTS" — read source, Given/When/Then, arrange-act-assert
+  "16. BEFORE WRITING THE REAL EXAM TESTS" — source-reading questions for both apps
+
+Pytest
+  "2. PYTEST / DESCRIBE / SPEC BASICS" — packages and basic pytest layout
+  "10. PYTEST DETAILS" — discovery, assertions, parameters, exceptions, fixtures
+  "collected 0 items" — what to check when pytest finds no tests
+  "Useful debugging commands" — collect-only, -k, focused runs
+
+Test doubles and Brute
+  "3. TEST DOUBLES" — stub vs mock vs spy vs fake
+  "11. WHY TEST DOUBLES HELP" — controlled random/helper calls step by step
+  "4. UNIT TESTS FOR Brute" — Brute test plan
+  "bruteOnce" — real helpers; no doubles
+  "bruteMany" — controlled stubs, call counts, success/failure
+  "side_effect" — sequential controlled helper results
+
+Christmas-list system tests
+  "5. SYSTEM TESTS: PICKLE-BACKED CHRISTMAS LIST" — overall strategy
+  "12. STEP-BY-STEP PICKLE SYSTEM TESTING" — temp files, subprocess, persistence
+  "tmp_path" — isolate each test's database
+  "cwd=tmp_path" — isolate relative file paths
+  "subprocess.run" — drive the real CLI and capture output
+  "persistence across restarts" — save in one process, read in another
+
+Test design and troubleshooting
+  "6. COVERAGE / TEST QUALITY CHECKLIST" — success, failure, edge, state
+  "13. TEST CASE DESIGN" — examples of boundaries and variety
+  "14. READING FAILURES" — diagnose collection, setup, or product defects
+
+GitHub Actions
+  "7. SINGLE GITHUB ACTIONS WORKFLOW" — two-job YAML example
+  "15. CONTINUOUS INTEGRATION" — how jobs run and how to inspect results
+  "unit-tests" or "system-tests" — job names and CI checks
+
+
+IMPORTANT EXAM RULES
+--------------------
+- Wait for the instructor to say "GO" before starting.
+- During the exam, do not use an LLM or discuss the exam with anyone except
+  the instructor.
+- Finish the pass-off with the instructor and push the final solution to the
+  designated GitHub Classroom repository before the deadline/leaving.
+- Before leaving, show the GitHub Actions page with the output for BOTH jobs
+  (unit tests and system tests), then submit the repository URL where asked.
+- These notes are a reference, not a substitute for reading the starter code
+  and matching its actual behavior, signatures, and data format.
+
+
+1. QUICK WORKFLOW
+-----------------
+1. Read the starter code and its usage example first.
+   - Brute: inspect the Brute constructor, hash, randomGuess, bruteOnce,
+     bruteMany, and how the caller interprets their results.
+   - Christmas list: inspect how users interact with it, which pickle file it
+     reads/writes, what the empty database looks like, and whether the file
+     path is configurable or relative to the working directory.
+2. Read the specification and turn each behavior into a success/failure case.
+3. Keep unit tests isolated from random behavior using test doubles only where
+   allowed. Do not double bruteOnce.
+4. Keep system tests on the real app and isolate the filesystem/database for
+   every test.
+5. Run both test files locally with --spec. Fix the cause of failures, not just
+   the assertion.
+6. Add one GitHub Actions workflow with separate unit and system jobs.
+7. Push, inspect both job logs in Actions, pass off, and submit the URL.
+
+
+2. PYTEST / DESCRIBE / SPEC BASICS
+----------------------------------
+Install the requested packages:
+
+    python -m pip install pytest pytest-describe pytest-spec pytest-mock
+
+On Windows, `py -m pip ...` and `py -m pytest ...` are equivalent choices if
+`python` is not the selected interpreter.
+
+Run one suite with readable spec output:
+
+    python -m pytest test_brute.py --spec
+    python -m pytest test_christmas_list.py --spec
+
+Run both test files together:
+
+    python -m pytest test_brute.py test_christmas_list.py --spec
+
+`pytest-describe` organizes tests by nested functions. `pytest-spec` changes
+the report format; it does not change assertions or make tests more thorough.
+
+    import pytest
+
+    def describe_a_component():
+        def describe_a_method():
+            def it_does_the_expected_thing():
+                assert 2 + 2 == 4
+
+        def it_handles_an_edge_case():
+            assert "x".strip() == "x"
+
+Fixtures are function parameters. Pytest creates built-ins such as `tmp_path`;
+pytest-mock supplies `mocker`. Fixtures make setup reusable and keep tests
+independent.
+
+Parameterized tests are useful when the same rule applies to multiple values:
+
+    @pytest.mark.parametrize("value", ["", "   "])
+    def it_rejects_blank_values(value):
+        assert value.strip() == ""
+
+Use `pytest.raises` when an exception is part of the specified behavior:
+
+    with pytest.raises(ValueError):
+        call_that_should_reject_bad_input()
+
+Do not assert that a function raises merely because the current implementation
+does. First check whether that behavior is required.
+
+
+3. TEST DOUBLES: STUBS AND MOCKS
+--------------------------------
+Stub: provides a controlled response so a path through the code is
+deterministic. A stub is for controlling inputs/dependencies.
+
+Mock: records calls so a test can verify an interaction (method, arguments,
+number/order of calls). A mock is for checking required collaboration.
+
+Spy: wraps/observes a real function or object while allowing its behavior to
+run. Use only if observing the real call is useful.
+
+Fakes: working lightweight replacements, e.g. a temporary file-backed store.
+The exam's system suite should exercise the real application, not replace it
+with mocks.
+
+pytest-mock examples:
+
+    # Replace an instance method; calls are recorded.
+    helper = mocker.patch.object(instance, "helper", return_value="fixed")
+    result = instance.method_under_test()
+    helper.assert_called_once_with("expected argument")
+
+    # Return different controlled values on sequential calls.
+    helper = mocker.patch.object(
+        instance, "helper", side_effect=["first result", "second result"]
+    )
+
+    # A lightweight stub is handy when call assertions are not needed.
+    stub = mocker.stub(name="controlled_dependency")
+    stub.return_value = "fixed result"
+
+Patch the name where the code under test looks it up. For example, if
+`brute.py` calls `self.hash(...)`, patch the Brute instance/class method that
+resolves that attribute. Do not patch `hashlib` directly for this exam.
+
+Avoid overspecifying private call sequences. Assert interactions only when
+they prove required behavior (for example, randomGuess is called twice after
+the first candidate misses and the second succeeds).
+
+
+4. UNIT TESTS FOR Brute
+----------------------
+Goal: thoroughly test `bruteOnce` and `bruteMany`, including success, failure,
+and edge cases. Keep tests focused: one main behavior per test.
+
+A. bruteOnce — NO TEST DOUBLES
+
+Use the real Brute implementation and its real helper methods. Before writing
+assertions, confirm from the starter:
+- Constructor arguments and method signatures.
+- What counts as a match, and the exact success/failure return values.
+- Whether a single attempt is made, how candidates are generated, and how an
+  empty/invalid input is handled.
+- Whether results are a value, boolean, tuple, or another documented shape.
+
+Useful case checklist (choose cases that match the actual specification):
+- Success: known small in-program test case that should match.
+- Failure: known case that should not match / no candidate succeeds.
+- Boundary: smallest valid search/input configuration.
+- Edge: empty candidate/input, invalid range, or no possible candidates if
+  the method accepts such inputs.
+- If the code has a limit: behavior at the limit and just beyond it.
+
+Template only — replace constructor arguments, input, and expected value with
+the actual starter-code contract. No mocks/stubs belong in these tests:
+
+    def describe_bruteOnce():
+        def it_reports_a_match_for_a_known_case():
+            brute = Brute(ACTUAL_CONSTRUCTOR_ARGUMENTS)
+            result = brute.bruteOnce(ACTUAL_TEST_INPUT)
+            assert result == ACTUAL_SUCCESS_RESULT
+
+        def it_reports_failure_when_there_is_no_match():
+            brute = Brute(ACTUAL_CONSTRUCTOR_ARGUMENTS)
+            result = brute.bruteOnce(ACTUAL_NONMATCHING_INPUT)
+            assert result == ACTUAL_FAILURE_RESULT
+
+B. bruteMany — USE CONTROLLED TEST DOUBLES
+
+Use stubs for `randomGuess` and/or `hash` so tests do not depend on chance.
+Use mocks to verify required calls. Do not replace hashlib itself.
+
+Core cases:
+- Success after one or more misses: force guesses `miss`, then `hit`; make the
+  hash double return a nonmatching result for the miss and a matching result
+  for the hit. Assert the documented success result and that generation/hash
+  were called the expected number of times.
+- Failure after exhausting the allowed attempts: force only misses; assert
+  the documented failure result and the exact attempt limit.
+- First guess succeeds: assert only one attempt is made (avoid extra calls).
+- Minimum/zero attempt limit, if accepted: verify the boundary behavior and
+  that randomGuess is not called when the limit is zero.
+- Ensure no unbounded/random loop: make the stub's sequence sufficient for the
+  expected number of calls; unexpected extra calls should fail visibly.
+
+Pattern (adapt names, signatures, call count, and expected return to the
+starter code; some implementations hash the target too, so account for every
+hash call shown by its control flow):
+
+    def it_stops_when_a_generated_candidate_matches(mocker):
+        brute = Brute(ACTUAL_CONSTRUCTOR_ARGUMENTS)
+        target_digest = "controlled-target-digest"
+        guesses = mocker.patch.object(
+            brute, "randomGuess", side_effect=["miss", "hit"]
+        )
+        digests = {"miss": "different-digest", "hit": target_digest}
+        hash_call = mocker.patch.object(
+            brute, "hash", side_effect=lambda value: digests[value]
+        )
+
+        result = brute.bruteMany(ACTUAL_ARGUMENTS_INCLUDING_LIMIT)
+
+        assert result == ACTUAL_SUCCESS_RESULT
+        assert guesses.call_count == 2
+        assert hash_call.call_count == 2
+
+For the failure case, use a sequence of misses long enough to reach the
+specified limit, map all of them to a nonmatching digest, and assert the
+documented failure result. Confirm the attempt count equals the limit.
+
+Mock call checks:
+
+    from unittest.mock import call
+    mock.assert_has_calls([call("miss"), call("hit")])
+    mock.assert_called_once_with("expected")
+    mock.assert_not_called()
+
+If a call's exact order is not part of the contract, check only the count or
+the meaningful calls. Do not write a test that passes only because of an
+incidental implementation detail.
+
+
+5. SYSTEM TESTS: PICKLE-BACKED CHRISTMAS LIST
+---------------------------------------------
+System tests exercise the real application through its normal user-facing
+interface and its real persistence behavior. Unlike unit tests with doubles,
+they should not patch application methods.
+
+Main danger: shared state. Never let a test read/write the real
+`christmas_list.pkl` in the project folder. Use a fresh `tmp_path` for each
+test. Inspect the application to see how it chooses the file path:
+- If it uses a relative filename, run the app with `cwd=tmp_path`.
+- If it supports a path argument/configuration, point that at a file under
+  `tmp_path`.
+- If it hard-codes a path relative to the script, copy the necessary app files
+  into the temporary directory or use another supported isolation method.
+  Do not assume changing cwd changes a path anchored to `__file__`.
+- Seed the temp database with the exact empty structure expected by the app.
+  The existing pickle example in `systems/test_mydb.py` uses `pickle.dump([],
+  f)` for an empty list; confirm the Christmas-list app's actual structure.
+
+Example fixture for a list-valued pickle database:
+
+    import pickle
+    import pytest
+
+    @pytest.fixture
+    def empty_list_file(tmp_path):
+        db_file = tmp_path / "christmas_list.pkl"
+        with db_file.open("wb") as stream:
+            pickle.dump([], stream)
+        return db_file
+
+If the starter includes a known-good empty database file, copying it to
+`tmp_path` is also valid. Avoid using the same mutable database file between
+tests; each fixture invocation should be isolated.
+
+Likely scenarios (match the app's actual interface/specification):
+- Empty list starts/prints cleanly.
+- Add one item, then list/inspect it.
+- Add multiple items and verify all are present, in the intended order.
+- Remove an existing item; verify it is gone and other items remain.
+- Remove a missing item / invalid menu selection: verify documented response
+  and that saved data does not change.
+- Persistence: add item in one app run, start a fresh run, verify the item is
+  still present.
+- Input edge cases specified by the app: empty/whitespace item, duplicate,
+  case differences, or invalid choice. Do not invent expected behavior.
+- Verify persisted data has the expected shape/content when that is part of
+  the contract; use pickle.load only after the app has run.
+
+Subprocess pattern for a command-line app (replace `APP` and `user_input` with
+the real entry point and input sequence discovered in the starter):
+
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    APP = Path(__file__).resolve().parent / "christmas_list.py"
+
+    def run_app(tmp_path, user_input):
+        return subprocess.run(
+            [sys.executable, str(APP)],
+            input=user_input,
+            cwd=tmp_path,
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+
+    def it_saves_an_added_item(empty_list_file, tmp_path):
+        result = run_app(tmp_path, "ACTUAL INPUT FOR ADD THEN EXIT\n")
+        assert result.returncode == 0
+        assert "EXPECTED USER-FACING MESSAGE" in result.stdout
+
+        # If the app stores the database relative to cwd:
+        with (tmp_path / "christmas_list.pkl").open("rb") as stream:
+            saved_items = pickle.load(stream)
+        assert saved_items == ACTUAL_EXPECTED_PICKLE_VALUE
+
+`empty_list_file` is shown to make setup explicit; ensure the app really uses
+that file. If it only uses a relative filename, `cwd=tmp_path` makes the app
+create/read the temporary copy. Check `result.stderr` and return code when a
+test fails; don't silently ignore a crashed process.
+
+Persistence test outline:
+1. Run the program with input that adds one item and exits.
+2. Assert successful exit and/or the specified confirmation.
+3. Run a fresh process in the same isolated directory.
+4. Ask it to list the items; assert the added item appears.
+This proves persistence across process restarts rather than only in-memory
+state.
+
+Helpful system-test principles:
+- One isolated environment per test (`tmp_path` is unique per test).
+- Control cwd, environment variables, input, and files the app can access.
+- Use a timeout so a prompt loop cannot hang CI.
+- Read output before making assertions about it.
+- Assert observable user behavior; don't assert internal implementation unless
+  persistence itself is part of the test.
+- For multi-step operations, verify both the response and final saved state.
+- Keep each test's setup understandable; use fixtures for repeated setup.
+
+Existing folder examples to recall:
+- `systems/test_mydb.py` and `TestingSystems/test_mydb.py`: use `tmp_path`,
+  create empty/nonempty pickle data, and inspect persisted values.
+- `systems/test_squirrel_server_api.py`: demonstrates a real subprocess and
+  isolated working directory for a full system test. Its server/SQLite
+  details are examples only; adapt isolation to the pickle app.
+- `doubles/test_mydb.py`: demonstrates unit-level mock assertions around
+  `open`, `pickle`, and helper methods. That is not the same as the real-app
+  system suite.
+
+
+6. COVERAGE / TEST QUALITY CHECKLIST
+-------------------------------------
+For each public behavior, think:
+- Normal success: does the expected result happen?
+- Failure: does a miss/unknown item produce the specified result?
+- Boundary: empty, one item/attempt, smallest/largest supported value.
+- State: does the operation preserve/update the right data?
+- Repetition: what happens when the same operation runs twice?
+- Isolation: can test order or a previous run affect this test?
+- Output: is the message/status/value the spec promises returned?
+
+Use equivalence classes: test representative valid and invalid categories,
+not every possible string. For numeric limits, test just below, at, and just
+above the boundary when the contract defines one. Prefer readable test names:
+
+    def it_returns_failure_after_the_attempt_limit_is_reached():
+        ...
+
+Avoid common errors:
+- Accidentally testing the real saved database and contaminating it.
+- Depending on random output or wall-clock timing.
+- Mocking the method under test instead of its collaborator.
+- Patching a library rather than the app's own wrapper/helper.
+- Overlooking a second process when checking persistence.
+- Checking only return values while ignoring required saved state.
+- Assuming output/return codes without checking starter code/specification.
+- Reusing one fixture object/database across tests that mutate it.
+
+
+7. SINGLE GITHUB ACTIONS WORKFLOW, TWO JOBS
+-------------------------------------------
+Put one YAML file under `.github/workflows/` (for example,
+`.github/workflows/tests.yml`). It must define two jobs so Actions shows two
+separate results. Adjust test paths to the files actually created.
+
+    name: Test suites
+
+    on:
+      push:
+      pull_request:
+
+    jobs:
+      unit-tests:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Check out repository
+            uses: actions/checkout@v4
+          - name: Set up Python
+            uses: actions/setup-python@v5
+            with:
+              python-version: "3.12"
+          - name: Install unit test dependencies
+            run: python -m pip install pytest pytest-describe pytest-spec pytest-mock
+          - name: Run unit tests
+            run: python -m pytest PATH_TO_UNIT_TESTS --spec
+
+      system-tests:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Check out repository
+            uses: actions/checkout@v4
+          - name: Set up Python
+            uses: actions/setup-python@v5
+            with:
+              python-version: "3.12"
+          - name: Install system test dependencies
+            run: python -m pip install pytest pytest-describe pytest-spec
+          - name: Run system tests
+            run: python -m pytest PATH_TO_SYSTEM_TESTS --spec
+
+Use actual relative paths (e.g. `tests/unit` and `tests/system`, or each
+specific test file). YAML workflow steps require `- name:` with indentation
+under `steps:`. Existing working examples are in `.github/workflows/` and
+`continuously/.github/workflows/run_tests.yml`.
+
+CI checks:
+- The file is in `.github/workflows/` and ends in `.yml` or `.yaml`.
+- Both jobs have checkout + Python setup + dependency install + their own test
+  command.
+- pytest-mock is installed for the unit suite that uses `mocker`.
+- `--spec` is on both runner commands.
+- Each job's path points at the correct tests.
+- No local-only absolute paths, manual server startup steps, or secrets are
+  needed for the isolated tests.
+- Push and confirm both jobs are green; if one fails, open that job and read
+  the failing step/log, fix, push again, and confirm the new run.
+
+
+8. FINAL CHECKLIST
+------------------
+[ ] Instructor said GO before starting.
+[ ] Read the provided Brute and Christmas-list starter code and usage.
+[ ] bruteOnce tests use no test doubles.
+[ ] bruteMany success and failure are deterministic; stubs control outcomes,
+    mocks verify only meaningful calls.
+[ ] System tests use the real app and a fresh isolated pickle file/location.
+[ ] Both suites include edge/failure cases that match the specification.
+[ ] Local run succeeds with `python -m pytest ... --spec`.
+[ ] One workflow file contains two separate jobs.
+[ ] Pushed to the designated GitHub Classroom repository before the deadline.
+[ ] Passed off with the instructor before leaving.
+[ ] GitHub Actions displays test-runner output for both jobs.
+[ ] Submitted the repository URL in the required URL line.
+
+
+9. HOW TO TURN CODE INTO TESTS
+------------------------------
+The test should describe an observable promise, not merely repeat a line of
+implementation. Read the source and usage program in this order:
+
+1. Find the object or function the user calls.
+2. Trace the arguments it receives and the value/output it returns.
+3. Follow the calls it makes to helpers, files, randomness, or other objects.
+4. Find where state changes (a return value, an attribute, or a saved file).
+5. Convert each promised behavior into a small example with a known outcome.
+
+For Brute, `use_brute.py` is helpful because it shows a real caller. Follow the
+call from that program into the Brute method. Write down, in plain language:
+"Given ___, when I call ___, I expect ___." This one sentence is a test case.
+
+Example reasoning:
+
+    Given a valid input whose result is known from the small supplied example,
+    when bruteOnce runs with its real helpers,
+    then it returns the documented success result.
+
+    Given a valid target that the allowed test candidates cannot match,
+    when bruteOnce runs with its real helpers,
+    then it returns the documented failure result.
+
+Do not guess what "success" looks like. The result could be a string, bool,
+tuple, or other value. Inspect the caller and implementation, then assert the
+exact public result. Likewise, only test empty strings or unusual limits if
+they are meaningful inputs under the actual method contract.
+
+For every method, use this three-part structure:
+
+    # Arrange: build the real object and any test inputs.
+    # Act: call one method under test.
+    # Assert: check the returned value or externally visible state.
+
+An example from the existing Circle exercise:
+
+    def it_returns_the_radius_that_was_set():
+        circle = Circle(5)          # Arrange
+        result = circle.getRadius() # Act
+        assert result == 5          # Assert
+
+The test reads like a sentence. If it fails, it indicates exactly which
+behavior broke. Avoid a test that calls many unrelated methods and then makes
+one vague assertion.
+
+
+10. PYTEST DETAILS, WITH EXAMPLES
+---------------------------------
+A. Discovery and test names
+
+Pytest imports test files and searches for tests. The course examples use a
+file named `test_*.py`, a top-level function named `describe_...`, nested
+`describe_...` groups, and inner functions named `it_...`.
+
+    def describe_list_feature():
+        def describe_adding():
+            def it_adds_one_item():
+                assert add_item([], "tree") == ["tree"]
+
+        def describe_removing():
+            def it_leaves_other_items_alone():
+                assert remove_item(["tree", "book"], "tree") == ["book"]
+
+The helper functions above are illustrative only; call actual application
+methods in the exam. The nesting improves the `--spec` report and does not
+change the test's logic.
+
+If pytest reports "collected 0 items", check:
+- The file name starts with `test_` (or otherwise matches configured patterns).
+- The outer function starts with `describe_`.
+- The inner test functions start with `it_` (and are nested at the right level).
+- There is no syntax/import error before pytest can collect tests.
+
+B. Assertions compare facts
+
+Use assertions that state the contract:
+
+    assert result == expected_value
+    assert "added" in result.stdout
+    assert saved_items == expected_items
+
+`assert result` only checks truthiness. It is weaker than checking the
+documented return value. Use `assert result is True` only when the contract
+specifically promises the boolean `True`; a nonempty string is truthy but is
+not the same return type.
+
+C. Parameters explain a family of cases
+
+When several inputs should have the same kind of result, parameterization
+avoids copy-and-paste. Pytest makes a separate test invocation for each row:
+
+    def describe_input_validation():
+        @pytest.mark.parametrize(
+            "blank_value",
+            ["", "   "],
+            ids=["empty", "spaces-only"],
+        )
+        def it_rejects_blank_item_text(blank_value):
+            result = validate_item(blank_value)
+            assert result == ACTUAL_INVALID_INPUT_RESULT
+
+This is a structural example: replace `validate_item` and the expected result
+with the actual behavior. A useful real use would be checking that each kind
+of invalid menu choice produces the same documented response. Do not group
+cases whose expected results differ; give them separate tests or expected
+values.
+
+D. Exceptions should be asserted around the call
+
+    def it_raises_for_an_invalid_input():
+        with pytest.raises(ValueError):
+            parse_required_number("not a number")
+
+The code that might raise must be inside the `with` block. An exception test
+passes only if the expected exception occurs. Do not catch the exception
+inside the test; that could hide the behavior being tested.
+
+E. Fixtures are named setup, not hidden magic
+
+Pytest sees a test parameter such as `tmp_path` or `empty_list_file`, finds a
+fixture with that name, runs it, and passes its result into the test.
+`tmp_path` is unique for each test function, which is why it is ideal for
+mutable files.
+
+    @pytest.fixture
+    def empty_list_file(tmp_path):
+        path = tmp_path / "christmas_list.pkl"
+        with path.open("wb") as stream:
+            pickle.dump([], stream)
+        return path
+
+    def it_starts_with_an_empty_list(empty_list_file):
+        assert empty_list_file.exists()
+
+The example only checks file setup. The actual system test should run the app
+and assert its behavior. A fixture is useful when several tests need the same
+setup; for a one-off setup, keeping it inside the test may be clearer.
+
+F. Setup cleanup using yield
+
+If a test starts a process or server, always arrange cleanup even if an
+assertion fails. A fixture can yield the resource and clean it after the test:
+
+    @pytest.fixture
+    def process_resource():
+        resource = start_resource()
+        try:
+            yield resource
+        finally:
+            resource.close()
+
+This is a pattern, not a call to use a server for the Christmas list. The
+existing squirrel system test uses a subprocess and a `finally` block to stop
+it. For a CLI-only app, `subprocess.run` waits for the process to finish, so
+there is normally no long-running process to clean up.
+
+G. Useful debugging commands
+
+    python -m pytest test_brute.py --spec
+    python -m pytest test_christmas_list.py --spec
+    python -m pytest --collect-only -q
+    python -m pytest test_brute.py -k bruteMany --spec
+
+`--collect-only` lists tests without running them. `-k` selects names
+containing the given text. Run the exact suite command used in CI before
+pushing; a test that only works from one directory locally may fail in CI.
+
+
+11. WHY TEST DOUBLES HELP, STEP BY STEP
+---------------------------------------
+Imagine a method under test that repeatedly:
+1. asks `randomGuess()` for a candidate,
+2. calls `hash(candidate)`,
+3. compares the result to the desired value,
+4. stops on a match or after its attempt limit.
+
+If those helper methods are real, the test may depend on random output and
+could take a long time or fail inconsistently. A test double lets the test
+choose the sequence. The logic of the method under test still runs; only its
+helpers are controlled.
+
+Stub vs mock in this situation:
+- `randomGuess` is stubbed to supply "miss" and then "hit".
+- `hash` is stubbed to supply "different" for the miss and "target" for the
+  hit.
+- The same patched objects also record calls, so they can be used as mocks to
+  check the attempt count and the arguments.
+- The assertion on the method's return is still essential. Call assertions
+  alone do not prove the user-visible result is correct.
+
+Concrete pattern using controlled labels (adapt constructor and method
+arguments to the starter):
+
+    def it_stops_on_the_second_candidate(mocker):
+        brute = Brute(ACTUAL_CONSTRUCTOR_ARGUMENTS)
+        target = "digest-target"
+
+        guess = mocker.patch.object(
+            brute, "randomGuess", side_effect=["candidate-1", "candidate-2"]
+        )
+        digest_for = {
+            "candidate-1": "digest-not-target",
+            "candidate-2": target,
+        }
+        hash_candidate = mocker.patch.object(
+            brute,
+            "hash",
+            side_effect=lambda candidate: digest_for[candidate],
+        )
+
+        result = brute.bruteMany(ACTUAL_ARGUMENTS_FOR_TARGET_AND_LIMIT)
+
+        assert result == ACTUAL_SUCCESS_RESULT
+        assert guess.call_count == 2
+        assert hash_candidate.call_count == 2
+
+Here, the test controls the dependency outputs; it does not calculate real
+hashes. The labels are intentionally ordinary test strings. If the starter
+hashes the requested target inside `bruteMany`, the double must account for
+that additional call too. Read the method before deciding the sequence.
+
+Failure path example:
+
+    def it_reports_failure_after_the_limit(mocker):
+        brute = Brute(ACTUAL_CONSTRUCTOR_ARGUMENTS)
+        attempt_limit = 3
+
+        guess = mocker.patch.object(
+            brute,
+            "randomGuess",
+            side_effect=["candidate-a", "candidate-b", "candidate-c"],
+        )
+        hash_candidate = mocker.patch.object(
+            brute, "hash", return_value="digest-not-target"
+        )
+
+        result = brute.bruteMany(ACTUAL_TARGET_AND_LIMIT)
+
+        assert result == ACTUAL_FAILURE_RESULT
+        assert guess.call_count == attempt_limit
+        assert hash_candidate.call_count == attempt_limit
+
+The sequential `side_effect` list is useful because each call receives the
+next value. If the implementation calls more times than expected, the mock
+raises `StopIteration` instead of allowing an accidental infinite test. A
+mapping function is useful when output depends on the argument. Pick the form
+that follows the source's actual call pattern.
+
+Verify arguments when they matter:
+
+    from unittest.mock import call
+
+    assert guess.call_count == 2
+    hash_candidate.assert_has_calls(
+        [call("candidate-1"), call("candidate-2")]
+    )
+
+`assert_has_calls` checks that calls occurred in that order. Use it only when
+the order is required. If the requirement is only "exactly two guesses", the
+call count is a simpler, less brittle assertion.
+
+For an immediate success:
+
+    guess.side_effect = ["candidate-1", "candidate-2"]
+    # Configure the first candidate to match.
+    result = brute.bruteMany(ACTUAL_TARGET_AND_LIMIT)
+    assert result == ACTUAL_SUCCESS_RESULT
+    assert guess.call_count == 1
+
+This checks early stopping: the second candidate must not be requested after
+a match. That is a meaningful behavior because unnecessary attempts could
+change performance or randomness.
+
+For a zero-attempt limit, only write the test if zero is accepted by the
+contract:
+
+    result = brute.bruteMany(ACTUAL_TARGET_AND_ZERO_LIMIT)
+    assert result == ACTUAL_FAILURE_RESULT
+    guess.assert_not_called()
+
+If zero is invalid and should raise, assert the documented exception instead.
+Do not assume which policy the starter implements.
+
+Important rule for `bruteOnce`: apply the same behavioral reasoning, but
+construct it normally and let every helper run for real. The requirement
+explicitly says no test doubles for this method. Do not reuse the patched
+instance from a `bruteMany` test.
+
+
+12. STEP-BY-STEP PICKLE SYSTEM TESTING
+-------------------------------------
+What makes this a system test? The test should drive the program the way a
+person would (menu input, command line, or documented interface), and examine
+the externally visible result and persistence. It should not replace the
+program's own list/database methods with mocks.
+
+A. Understand the file path first
+
+Suppose application code opens `christmas_list.pkl` by a relative name:
+
+    open("christmas_list.pkl", "rb")
+
+That path is resolved from the process's current working directory. Running
+each test process with `cwd=tmp_path` means each gets a separate file.
+
+If instead the code builds its path from the script's location:
+
+    Path(__file__).parent / "christmas_list.pkl"
+
+changing `cwd` will not isolate it. A test would still point at the source
+folder. In that case, find a supported filename argument/configuration or
+copy the app and its required files into the temp folder. The exam warning
+about controlling the environment is a reminder to verify this before tests
+run; do not assume.
+
+B. Two ways to prepare an empty database
+
+Create the correct pickle structure:
+
+    def make_empty_database(path):
+        with path.open("wb") as stream:
+            pickle.dump([], stream)
+
+This is appropriate only if the app expects an empty list. If the app expects
+a dictionary or another structure, use that format instead.
+
+Or copy the provided known-empty file:
+
+    import shutil
+    from pathlib import Path
+
+    EMPTY_DB = Path(__file__).resolve().parent / "empty_christmas_list.pkl"
+
+    def copy_empty_database(destination):
+        shutil.copyfile(EMPTY_DB, destination)
+
+Copying preserves the exact starter-file format and avoids accidentally
+inventing the wrong schema. Always copy to the test's temporary destination;
+never let tests mutate the original fixture file.
+
+C. Launch the real program with controlled input
+
+    def run_program(app_path, working_directory, input_text):
+        return subprocess.run(
+            [sys.executable, str(app_path)],
+            input=input_text,
+            cwd=working_directory,
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+
+Why each argument is useful:
+- `sys.executable` uses the same Python environment that is running pytest.
+- An absolute `app_path` still points to the program after `cwd` changes.
+- `input_text` supplies replies to prompts as if typed by a user; include
+  newlines because input prompts usually read one line at a time.
+- `cwd` isolates relative database paths and prevents writes in the project.
+- `capture_output=True` lets the test inspect stdout/stderr.
+- `timeout` prevents a test from hanging forever if it fails to exit.
+- `check=False` lets the test assert the return code and print captured output
+  in the failure report; `check=True` instead raises on a nonzero exit.
+
+The exact keystrokes depend on the app's menu. Read its prompt loop and build
+the input in the order expected. For example, if it asks for a menu choice,
+then a name, then another choice, the input must provide one answer per read:
+
+    input_text = (
+        "ACTUAL ADD CHOICE\n"
+        "ACTUAL ITEM NAME\n"
+        "ACTUAL EXIT CHOICE\n"
+    )
+
+Do not copy those words literally; replace them with the real menu entries.
+If the app asks for confirmation, include that line too. Missing an input
+line often makes the program receive end-of-file and exit or throw an error.
+
+D. Assert both the response and the durable state
+
+An add test should not stop at checking that the app printed "added." The
+message could print even if saving failed. Check the user-facing result and,
+when appropriate, inspect the saved file:
+
+    result = run_program(APP, tmp_path, INPUT_THAT_ADDS_ONE_ITEM)
+
+    assert result.returncode == 0
+    assert EXPECTED_CONFIRMATION in result.stdout
+
+    with (tmp_path / "christmas_list.pkl").open("rb") as stream:
+        saved = pickle.load(stream)
+    assert saved == EXPECTED_PICKLE_VALUE
+
+Replace the uppercase labels with values established from the starter. If
+the database format is an ordered list of dictionaries, compare that exact
+shape; if it is a list of strings, compare strings. Avoid assertions based
+on a guessed format.
+
+E. Demonstrate persistence across restarts
+
+In-memory data disappears when a process ends. A true persistence test runs a
+second process against the same temporary database:
+
+    add_result = run_program(APP, tmp_path, INPUT_TO_ADD_AND_EXIT)
+    assert add_result.returncode == 0
+
+    list_result = run_program(APP, tmp_path, INPUT_TO_LIST_AND_EXIT)
+    assert list_result.returncode == 0
+    assert "EXPECTED ITEM" in list_result.stdout
+
+Both runs must use the same `tmp_path` (same temporary database), while other
+tests get their own temporary directory. If the first process only updated
+memory and failed to save, the second run will expose the defect.
+
+F. Check removal without erasing unrelated entries
+
+Start with two known records in the isolated database, ask the app to remove
+one, then verify the result contains the remaining record and not the removed
+one. This detects a bug that clears the whole list instead of removing one
+entry:
+
+    initial = ["item-to-remove", "item-to-keep"]
+    # Seed with the format the app actually expects.
+    result = run_program(APP, tmp_path, INPUT_TO_REMOVE_FIRST_ITEM)
+    assert result.returncode == 0
+
+    with db_file.open("rb") as stream:
+        saved = pickle.load(stream)
+    assert saved == ["item-to-keep"]
+
+If the application removes by ID, use actual IDs and verify the remaining
+record's ID. If it removes by name, account for its case/duplicate rules.
+
+G. Test a missing item without corrupting state
+
+Seed a known value, request removal of a nonexistent value, and assert both:
+1. the documented "not found" or equivalent output, and
+2. the original value is still saved.
+
+This covers two contracts: helpful feedback and no accidental data loss.
+Whether the app prints a message, returns a value, or raises is determined by
+its interface; system tests should observe what a real user can observe.
+
+H. Keep one scenario per test
+
+One test that adds, lists, removes, starts again, and checks several unrelated
+errors is hard to diagnose. Split it into tests such as:
+- starts empty,
+- adds and saves one entry,
+- lists multiple entries,
+- removes one entry and keeps the others,
+- reports a missing removal without changing the saved list,
+- data remains after a fresh process.
+
+Each test should set up its own initial data. This costs a few setup lines but
+makes failures independent and easy to understand.
+
+
+13. TEST CASE DESIGN: EXAMPLES OF BOUNDARIES AND VARIETY
+--------------------------------------------------------
+Coverage is not just "many tests." Choose tests that distinguish plausible
+bugs. For each requirement, ask: what is the simplest incorrect program that
+could pass my current tests? Add a case that would catch that bug.
+
+Example: requirement "adding an item appends it to the list."
+- One add test catches failure to add.
+- Two-item test catches accidental replacement of the earlier item.
+- Persistence test catches failure to write to disk.
+- Duplicate case is relevant only if duplicate behavior is specified.
+
+Example: requirement "remove the selected item."
+- Removing a present first item can catch failure to remove.
+- Removing a present last item can catch off-by-one/list-index mistakes.
+- Removing a missing item can catch accidental removal of a different item.
+- Keeping another item verifies the whole list was not cleared.
+
+Example: requirement "stop after a match or after N attempts."
+- Match on attempt 1 checks immediate stop.
+- Match on attempt 2 after one miss checks continued search and stop-on-hit.
+- N misses checks finite failure at the limit.
+- Zero attempts checks the lower boundary if allowed.
+- A call-count assertion reveals if the code makes N+1 attempts.
+
+Use a small table while planning (write expected behavior from the spec):
+
+    Feature             Input/setup                  Expected observation
+    ------------------  ---------------------------  ----------------------
+    Add                 Empty list + one valid item  Item is saved
+    Add again           Existing item + another      Both remain
+    Remove              Two items + remove one       Other item remains
+    Remove missing      Existing item + absent name  No data change
+    Persistence         Save, then restart           Item still appears
+
+For bruteMany:
+
+    Scenario                  Stubbed outcomes          Key assertion
+    ------------------------  ------------------------  -----------------------
+    Immediate match           First candidate matches   One guess; success
+    Delayed match             Miss, then match          Two guesses; success
+    Exhaust attempts          All candidates miss       Limit guesses; failure
+    Zero limit, if supported  No guesses allowed        randomGuess not called
+
+The table guides tests; it does not dictate exact method inputs/outputs. Use
+the source/spec to fill in actual values.
+
+Equivalence classes reduce needless test count. If every nonnumeric menu
+choice is handled identically, test a representative invalid choice and
+perhaps a blank choice if blank input follows a separate code path. If names
+are case-sensitive according to the spec, include one case-difference test.
+If the spec says nothing about case sensitivity, do not claim one answer is
+correct without asking/confirming.
+
+Boundary values are most useful around a defined limit. For a valid range
+1..N, the useful tests are usually 0, 1, N, and N+1. For a maximum number of
+attempts N, check a success at N if relevant and failure after exactly N
+misses. Do not test arbitrary huge values unless integer size/overflow is
+part of the requirements.
+
+
+14. READING FAILURES AND IMPROVING A TEST
+-----------------------------------------
+When a test fails, separate the failure into three questions:
+
+1. Did the test actually run the intended code?
+   - Check collection and imports.
+   - Confirm the test imports the exam starter file, not a similarly named
+     module from another directory.
+2. Is the setup correct?
+   - Does the stub return values in the same order the code calls it?
+   - Does the system process use the temporary directory and correct file?
+   - Did the CLI receive every prompt response?
+3. Does the failure reveal a product defect or a mistaken expectation?
+   - Compare with the specification and usage code.
+   - Do not change the expected result merely to make the test green.
+
+Mock sequence example: if the test expected two calls but got one, that may
+mean the first candidate matched (check stub values), or the method has an
+early-exit defect. If the test got three calls, it may reveal an off-by-one
+limit error. The call count is evidence; use the returned value and source
+trace to decide which explanation is correct.
+
+System example: if a database assertion fails because the file was not found,
+check whether the app wrote in its script directory rather than the test's
+`cwd`. This is an environment-control problem until proven otherwise. Find
+the actual path the app opens before changing the test.
+
+System example: if stdout is empty but stderr has a traceback, assert/inspect
+the return code and stderr. Do not make a test that passes just because the
+expected text occurs in a traceback or because the process crashed after
+printing a prompt.
+
+While developing, run one failing test with verbose output:
+
+    python -m pytest test_brute.py -k delayed_match -vv --spec
+
+Then run the full relevant suite:
+
+    python -m pytest test_brute.py --spec
+    python -m pytest test_christmas_list.py --spec
+
+The final check should use the same file paths and options as the workflow.
+
+
+15. CONTINUOUS INTEGRATION: HOW THE WORKFLOW RUNS
+-------------------------------------------------
+GitHub Actions reads YAML files under `.github/workflows/`. A workflow has
+triggers, jobs, and steps:
+
+- Trigger: when to run, such as a push or pull request.
+- Job: an independent runner. Two separate jobs make two visible results in
+  the Actions page, as the exam asks.
+- Step: an ordered command/action inside one job. Each job needs its own
+  checkout and Python setup because jobs run on separate clean machines.
+
+The unit job needs pytest, pytest-describe, pytest-spec, and pytest-mock
+because it uses the `mocker` fixture. The system job needs pytest and the
+describe/spec plugins; install any other package the real app imports. A
+package installed in one job is not automatically present in the other.
+
+Read this simple workflow from top to bottom:
+
+    name: Python tests
+    on:
+      push:
+      pull_request:
+
+    jobs:
+      unit-tests:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: actions/setup-python@v5
+            with:
+              python-version: "3.12"
+          - run: python -m pip install pytest pytest-describe pytest-spec pytest-mock
+          - run: python -m pytest tests/test_brute.py --spec
+
+      system-tests:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: actions/setup-python@v5
+            with:
+              python-version: "3.12"
+          - run: python -m pip install pytest pytest-describe pytest-spec
+          - run: python -m pytest tests/test_christmas_list.py --spec
+
+This is a compact illustration; the earlier workflow includes explicit step
+names. `tests/test_brute.py` and `tests/test_christmas_list.py` are example
+paths—use the paths in the submitted repository. `python -m pytest` runs the
+pytest installed for that exact Python interpreter and avoids some PATH
+confusion.
+
+Common workflow mistakes and what they look like:
+- Wrong test path: pytest says it cannot find the file or collects zero tests.
+- Missing pytest-mock: pytest says the `mocker` fixture is unavailable.
+- Wrong indentation: GitHub cannot parse the workflow or does not show the
+  expected job/step.
+- Only one job: Actions shows only one combined result instead of separate
+  unit and system jobs.
+- Local absolute paths: works on one computer but not on the GitHub runner.
+- Non-isolated file path: system tests may alter the checked-out database and
+  then behave differently on later runs.
+
+After pushing:
+1. Open the repository's Actions tab.
+2. Select the workflow run triggered by the push.
+3. Confirm both `unit-tests` and `system-tests` jobs appear.
+4. Open each job and check the pytest step's collected/passed output.
+5. If red, read the first relevant traceback and fix it; don't just rerun
+   repeatedly without changing the cause.
+6. Push the correction and verify the newest run is green.
+
+
+16. BEFORE WRITING THE REAL EXAM TESTS: SOURCE-READING NOTES
+-----------------------------------------------------------
+The Brute and Christmas-list starter programs were not present in the folder
+or archives inspected for this note. Therefore, the examples here use explicit
+placeholders. On the exam, resolve each placeholder by reading the supplied
+files before coding.
+
+For Brute, make a mini source map:
+
+    Constructor:
+      Which state/configuration does the object store?
+    hash:
+      What argument does it take and what type does it return?
+    randomGuess:
+      What inputs control it? Does it have its own range/length?
+    bruteOnce:
+      How many guesses does it make? What ends the attempt?
+    bruteMany:
+      What loop/limit controls attempts? What is returned on hit/miss?
+    use_brute.py:
+      How does a caller instantiate it and interpret the result?
+
+For the Christmas list, write down:
+
+    Entry point:
+      Which script/function should a user run?
+    Interface:
+      What exact input lines/choices does it prompt for?
+    Data file:
+      Exact filename and file format; how is an empty file represented?
+    Path:
+      Relative to cwd, relative to script, or passed as an argument?
+    Operations:
+      Add, list, remove, exit; what happens for invalid/missing inputs?
+    Persistence:
+      Does each operation save immediately, or only at exit?
+
+These notes prevent a common wasted attempt: writing tests based on guessed
+names, guessed command-line input, or guessed pickle data. The test should
+express the program's specified behavior while remaining independent of
+incidental implementation details.
