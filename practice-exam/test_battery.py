@@ -1,8 +1,9 @@
 import pytest
 from battery import Battery
+from external_monitor import ExternalMonitor
 
 def describe_test_battery():
-    def test_battery_initializer():
+    def describe_initializer():
         def it_gets_created_with_capacity():
             b = Battery(100)
             assert b.getCapacity() == 100
@@ -11,7 +12,7 @@ def describe_test_battery():
             b = Battery(100)
             assert b.getCharge() == 100
 
-    def get_battery_functionality():
+    def describe_get_battery_functionality():
         def it_reports_capacity_when_charged():
             b = Battery(100)
             assert b.getCapacity() == 100
@@ -24,7 +25,7 @@ def describe_test_battery():
         def it_recharges():
             b = Battery(100)
             b.drain(50)
-            assert b.getCharge() == 100
+            assert b.getCharge() == 50
 
             b.recharge(50)
             assert b.getCharge() == 100
@@ -39,7 +40,8 @@ def describe_test_battery():
             monitor.notify_recharge.assert_called_once_with(80)
 
         def it_calls_notify_on_drain(mocker):
-            mock_monitor =mocker.patch.object(ExternalMonitor, 'notify_drain', return_value=None)
-            b = Battery(100, mock_monitor)
+            monitor = mocker.Mock(spec=ExternalMonitor)
+            monitor.notify_drain.return_value = None
+            b = Battery(100, monitor)
             b.drain(50)
-            mock_monitor.notify_drain.assert_called_once()
+            monitor.notify_drain.assert_called_once_with(50)
