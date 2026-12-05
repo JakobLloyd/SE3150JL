@@ -31,11 +31,12 @@ def describe_test_battery():
 
     def describe_monitor_interaction():
         def it_calls_notify_on_recharge(mocker):
-            mock_monitor =mocker.patch.object(ExternalMonitor, 'notify_recharge', return_value=None)
-            b = Battery(100, mock_monitor)
+            monitor = mocker.Mock(spec=ExternalMonitor)
+            monitor.notify_recharge.return_value = None
+            b = Battery(100, monitor)
             b.drain(50)
-            b.recharge(50)
-            mock_monitor.notify_recharge.assert_called_once()
+            b.recharge(30)
+            monitor.notify_recharge.assert_called_once_with(80)
 
         def it_calls_notify_on_drain(mocker):
             mock_monitor =mocker.patch.object(ExternalMonitor, 'notify_drain', return_value=None)
