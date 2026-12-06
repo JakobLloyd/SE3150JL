@@ -1,1 +1,6 @@
 Consider what you have learned:
+My experience with development, deployment, and maintenance in this course has helped me in a number of ways. I feel like the course has helped me progress not just the theoretical concepts that are studied in other classes but actually applying them in real test cases. This class has helped me do a lot in terms of actual development and deployment that will help me in the long run.
+
+AI has changed the game a lot even from just a few years ago it started with just being able to identify some broken code to now being able to create whole systems. AI isn't always correct thought no matter how specific your prompts are there still needs to be some form of human element there for now. AI is also pretty good at unit testing but for software quality and assurance there always needs to be some kind of person double checking.
+
+There are many things I can do to improve software quality such as writing failure test cases, building the starting state, check if test can fail, and note my own mistakes. I've also learned that roles and communication are very important in improving software. A good example of roles would be the code review assignment if there was no communication between me and Kiara both of our rooms would have broke and failed. 
