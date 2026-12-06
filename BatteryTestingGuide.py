@@ -509,7 +509,7 @@ jobs:
 
 
 # =============================================================================
-# 5. MISTAKES WE HIT AND THE FIX FOR EACH
+# 5.THE FIX FOR EACH MISTAKE
 # =============================================================================
 #
 #   pytest : The term 'pytest' is not recognized

@@ -1,9 +1,7 @@
 """
 SE3150 FINAL - TESTING GUIDE (general purpose)
 
-THIS FILE IS NOTES, NOT A PROGRAM. Do not run it and do not put it in a folder
-pytest will scan. Open it to read, and copy pieces into your own files.
-Your editor may underline the placeholder imports below; that is expected.
+Get Zip from the GitHub page, copy its files into a `final` folder in my class repo, and work there. The instructor will grade only what is in that folder.
 
 PLACEHOLDERS (swap in the real names from the exam):
     module.py / MyClass   the program under test and its class
