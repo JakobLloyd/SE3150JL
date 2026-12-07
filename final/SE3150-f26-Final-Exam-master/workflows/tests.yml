@@ -1,10 +1,10 @@
-name: Practice Exam Tests
+name: Final Exam Test Orchestrator
 
 on:
   push:
     paths:
-      - "practice-exam/**"
-      - ".github/workflows/practice-exam-tests.yml"
+      - "final/SE3150-f26-Final-Exam/**"
+      - ".github/workflows/test.yml"
   workflow_dispatch: {}
 
 jobs:
