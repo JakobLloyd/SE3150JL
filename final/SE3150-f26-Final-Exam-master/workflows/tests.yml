@@ -1,0 +1,49 @@
+name: Practice Exam Tests
+
+on:
+  push:
+    paths:
+      - "practice-exam/**"
+      - ".github/workflows/practice-exam-tests.yml"
+  workflow_dispatch: {}
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practice-exam
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install pytest pytest-describe pytest-spec pytest-mock
+
+      - name: Run unit tests
+        run: python -m pytest test_battery.py --spec
+
+  system-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practice-exam
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install pytest pytest-describe pytest-spec
+
+      - name: Run system tests
+        run: python -m pytest test_system.py --spec
