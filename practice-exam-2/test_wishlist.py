@@ -1,11 +1,7 @@
 import pickle
-import shutil
-from pathlib import Path
 
 import pytest
 from wishlist import WishList
-
-EMPTY_COPY = Path(__file__).resolve().parent / "empty_wishlist.pkl"
 
 
 @pytest.fixture
@@ -15,7 +11,8 @@ def db_file(tmp_path):
 
 @pytest.fixture
 def empty_db(db_file):
-    shutil.copyfile(EMPTY_COPY, db_file)
+    with open(db_file, 'wb') as f:
+        pickle.dump([], f)
     return WishList(db_file)
 
 
