@@ -125,4 +125,32 @@ def describe_brute():
             result = brute.bruteMany(limit=0)
             assert result == -1
             assert brute.randomGuess.call_count == 0
+
+        def edge_case_limit_one(mocker):
+            brute = Brute("batman")
+            mocker.patch.object(brute, "randomGuess", side_effect=["wrong1"])
+            result = brute.bruteMany(limit=1)
+            assert result == -1
+            assert brute.randomGuess.call_count == 1
+
+        def edge_case_limit_zero(mocker):
+            brute = Brute("batman")
+            mocker.patch.object(brute, "randomGuess", side_effect=["wrong1"])
+            result = brute.bruteMany(limit=0)
+            assert result == -1
+            assert brute.randomGuess.call_count == 0
+
+        def edge_case_limit_negative(mocker):
+            brute = Brute("batman")
+            mocker.patch.object(brute, "randomGuess", side_effect=["wrong1"])
+            result = brute.bruteMany(limit=-5)
+            assert result == -1
+            assert brute.randomGuess.call_count == 0
+
+        def edge_case_limit_large(mocker):
+            brute = Brute("batman")
+            mocker.patch.object(brute, "randomGuess", side_effect=["wrong1", "wrong2", "batman"])
+            result = brute.bruteMany(limit=1000000)
+            assert result > 0
+            assert brute.randomGuess.call_count == 3
         
