@@ -10,8 +10,18 @@ class ScoreBoard:
             self.save_scores({})
 
     def load_scores(self):
-        with open(self.fname, 'rb') as f:
-            scores = pickle.load(f)
+        needs_reset = False
+        try:
+            with open(self.fname, 'rb') as f:
+                scores = pickle.load(f)
+        except (pickle.UnpicklingError, EOFError):
+            scores = {}
+            needs_reset = True
+        if not isinstance(scores, dict):
+            scores = {}
+            needs_reset = True
+        if needs_reset:
+            self.save_scores(scores)
         return scores
 
     def save_scores(self, scores):
